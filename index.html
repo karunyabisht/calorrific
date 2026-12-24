@@ -1,0 +1,92 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Calorrific</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#f4ecdf">
+<style>
+:root{--bg:#f4ecdf;--card:#fcf8f1;--ink:#4a4036;--soft:#8a7d6e;--line:#e8dccb;--sage:#bfd4b5;--peach:#f5cbb0;--lav:#d5cbe8}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Nunito,system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:20px 18px 90px}h1{text-align:center;font-size:24px}
+.card{background:var(--card);border-radius:22px;padding:16px;margin-bottom:10px}.soft{color:var(--soft);font-size:14px}
+button{font:inherit;font-weight:700;border:0;border-radius:99px;padding:11px 18px;background:var(--sage);color:var(--ink)}
+input,select{font:inherit;width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);margin:4px 0}
+.scan{display:block;width:170px;height:170px;line-height:170px;border-radius:50%;background:var(--peach);margin:14px auto;text-align:center;font-weight:800;font-size:22px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:12px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.cal span{aspect-ratio:1;border-radius:10px;background:var(--line);display:grid;place-items:center}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:10px;background:var(--card);padding:10px}
+</style></head><body><main><h1>Calorrific</h1><p id="msg" class="soft" role="status"></p>
+<section id="login" hidden><div class="card">Track what you eat on campus.<p><button id="google">Sign in with Google</button></p></div></section>
+<section id="consent" hidden><div class="card"><p>Numbers are estimates, not medical advice. Meal photos go to Google’s free AI service, which may use them to improve its products, so photograph only food. The app’s owner can access stored diaries.</p><button id="agree">I’m 18 or older and I agree</button></div></section>
+<section id="home" hidden><select id="outlet" aria-label="Outlet"></select><label class="scan">Scan food<input id="photo" type="file" accept="image/*" hidden></label><input id="note" placeholder="Note (optional): half plate, extra ghee"><p><button id="manual">Add by hand</button></p><div id="draft"></div><div id="today"></div><p class="soft">Tip: open your browser menu and choose “Add to Home screen”.</p></section>
+<section id="progress" hidden><div class="card"><b id="month"></b><div class="cal" id="cal"></div><p class="soft">Green is close to your calorie and protein targets, red is far off. Past days only.</p></div><div class="card"><b>Daily targets</b><div class="soft">Sample numbers until you save yours.</div><div class="grid" id="targets"></div><p><button id="saveT">Save targets</button></p></div><button id="out">Sign out</button></section></main>
+<nav id="nav" hidden><button data-tab="home">Home</button><button data-tab="progress">Progress</button></nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script>
+const sb=supabase.createClient("https://pfmabpujbmhnwvtewqmj.supabase.co","sb_publishable_DykgU7XgGSvLalK0pSlUfA_U9X-N3nY");
+const K=["kcal","protein","carbs","fat","fibre"],$=i=>document.getElementById(i);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";"),num=v=>Math.max(0,Math.round((+v||0)*10)/10);
+const day=d=>{d=new Date(d);return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate()};
+const say=t=>$("msg").textContent=t||"";
+let T={kcal:2000,protein:100,carbs:250,fat:65,fibre:30},meals=[],draft=[],uid;
+const total=l=>K.reduce((o,k)=>(o[k]=num(l.reduce((s,i)=>s+(+i[k]||0),0)),o),{});
+const show=id=>["login","consent","home","progress"].forEach(s=>$(s).hidden=s!==id);
+function render(){
+  const list=meals.filter(m=>day(m.eaten_at)===day(Date.now())),t=total(list.flatMap(m=>m.items));
+  $("today").innerHTML=`<h3>Today</h3><div class="card">${K.map(k=>`<div>${k}: <b>${t[k]}</b> / ${esc(T[k])}</div>`).join("")}</div>`+list.map(m=>`<div class="card">${esc(m.items.map(i=>i.name).join(", "))}<div class="soft">${Math.round(total(m.items).kcal)} kcal</div><button data-del="${m.id}">Delete</button></div>`).join("");
+  const n=new Date(),y=n.getFullYear(),mo=n.getMonth();
+  $("month").textContent=n.toLocaleDateString("en-IN",{month:"long",year:"numeric"});
+  let h="<i></i>".repeat((new Date(y,mo,1).getDay()+6)%7);
+  for(let i=1;i<=new Date(y,mo+1,0).getDate();i++){
+    const l=meals.filter(m=>day(m.eaten_at)===day(new Date(y,mo,i)));let c="";
+    if(l.length&&i<n.getDate()){const s=total(l.flatMap(m=>m.items)),e=.6*Math.min(1,Math.abs(s.kcal/(T.kcal||1)-1)/.4)+.4*Math.min(1,Math.max(0,1-s.protein/(T.protein||1))/.5);c=`background:hsl(${Math.round((1-e)*115)} 55% 76%)`}
+    h+=`<span style="${c}">${i}</span>`;
+  }
+  $("cal").innerHTML=h;
+}
+function renderDraft(){
+  $("draft").innerHTML=draft.length?draft.map((it,n)=>`<div class="card"><input data-n="${n}" data-k="name" value="${esc(it.name)}" aria-label="Food"><div class="soft">Source: ${esc(it.source)}</div><div class="grid">${["grams",...K].map(k=>`<label>${k}<input type="number" inputmode="decimal" data-n="${n}" data-k="${k}" value="${it[k]}"></label>`).join("")}</div><button data-rm="${n}">Remove</button></div>`).join("")+`<p><button id="save">Add as meal</button></p>`:"";
+}
+async function load(){
+  const since=new Date(Date.now()-864e5*62).toISOString();
+  const {data,error}=await sb.from("meals").select("id,eaten_at,items").gte("eaten_at",since).order("eaten_at",{ascending:false}).limit(1000);
+  if(error)return say("Could not load your meals.");meals=data;render();
+}
+async function start(session){
+  if(!session){uid=null;$("nav").hidden=true;return show("login")}
+  if(uid===session.user.id)return;uid=session.user.id;
+  const {data:p,error}=await sb.from("profiles").select("is_adult,targets").maybeSingle();
+  if(error){uid=null;return say("Could not load your profile. Reload to try again.")}
+  if(!p?.is_adult)return show("consent");
+  T={...T,...p.targets};$("nav").hidden=false;show("home");
+  $("targets").innerHTML=K.map(k=>`<label>${k}<input type="number" id="t_${k}" value="${esc(T[k])}"></label>`).join("");
+  const o=await sb.from("outlets").select("id,name").order("name");
+  $("outlet").innerHTML=`<option value="">Not from a listed outlet</option>`+(o.data??[]).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join("");
+  load();
+}
+sb.auth.onAuthStateChange((_,s)=>setTimeout(()=>start(s),0));
+$("google").onclick=()=>sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname}});
+$("photo").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;say("Checking your food…");
+  try{
+    const b=await createImageBitmap(f),s=Math.min(1,1200/Math.max(b.width,b.height)),c=document.createElement("canvas");
+    c.width=b.width*s;c.height=b.height*s;c.getContext("2d").drawImage(b,0,0,c.width,c.height);
+    const {data,error}=await sb.functions.invoke("scan",{body:{image:c.toDataURL("image/jpeg",.85).split(",")[1],outlet_id:+$("outlet").value||null,note:$("note").value}});
+    if(error){const j=await error.context?.json?.().catch(()=>null);return say(j?.error||"Scan failed. Try again.")}
+    draft=data.items;say(draft.length?"":"No food found. Try a clearer photo.");renderDraft();
+  }catch(x){say("Scan failed. Try again.")}
+};
+$("manual").onclick=()=>{draft.push({name:"",source:"entered by you",grams:100,kcal:0,protein:0,carbs:0,fat:0,fibre:0});renderDraft()};
+$("draft").onchange=e=>{
+  const {n,k}=e.target.dataset;if(!k)return;const it=draft[n];
+  if(k==="name"){it.name=e.target.value;return}
+  const v=num(e.target.value);
+  if(k==="grams"&&it.grams&&v){K.forEach(x=>it[x]=num(it[x]*v/it.grams));it.grams=v;setTimeout(renderDraft,150)}else it[k]=v;
+};
+document.onclick=async e=>{
+  const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  if(d.tab)show(d.tab);
+  if(d.rm){draft.splice(d.rm,1);renderDraft()}
+  if(b.id==="agree"){const {error}=await sb.from("profiles").upsert({id:uid,is_adult:true});if(error)return say("Could not save. Try again.");uid=null;start((await sb.auth.getSession()).data.session)}
+  if(b.id==="save"){b.disabled=true;const {error}=await sb.from("meals").insert({items:draft,outlet_id:+$("outlet").value||null});if(error){b.disabled=false;return say("Could not save. Try again.")}draft=[];$("note").value="";say("Meal added.");renderDraft();load()}
+  if(d.del){if(!d.sure){d.sure=1;b.textContent="Tap to confirm";return}const {error}=await sb.from("meals").delete().eq("id",d.del);error?say("Could not delete."):load()}
+  if(b.id==="saveT"){K.forEach(k=>T[k]=num($("t_"+k).value));const {error}=await sb.from("profiles").update({targets:T}).eq("id",uid);say(error?"Targets not saved.":"Targets saved.");render()}
+  if(b.id==="out"){await sb.auth.signOut();location.reload()}
+};
+</script></body></html>
