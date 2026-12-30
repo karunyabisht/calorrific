@@ -13,15 +13,15 @@ input,select{font:inherit;width:100%;padding:10px 12px;border:1px solid var(--li
 .shot{width:100%;max-height:260px;object-fit:cover;border-radius:18px}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.cal button{aspect-ratio:1;padding:0;margin:0;border-radius:12px;background:var(--line)}
 nav{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;background:#fffaf2e6;border-radius:99px;padding:6px;box-shadow:0 8px 30px #6b5a8a33}
-.bar{height:9px;border-radius:9px;background:var(--line);overflow:hidden;margin:2px 0 8px}.bar i{display:block;height:100%}.week{display:flex;gap:6px;align-items:flex-end;height:110px}.week div{flex:1;text-align:center;font-size:11px}.week i{display:block;border-radius:8px 8px 0 0}dialog label{display:block;margin:6px 0}#trail{width:100%;height:100%;position:fixed;inset:0;pointer-events:none;z-index:9}
+.bar{height:9px;border-radius:9px;background:var(--line);overflow:hidden;margin:2px 0 8px}.bar i{display:block;height:100%}.week{display:flex;gap:6px;align-items:flex-end;height:110px}.week div{flex:1;text-align:center;font-size:11px}.week i{display:block;border-radius:8px 8px 0 0}dialog label{display:block;margin:6px 0}.bub{background:#eee8fb;border-radius:18px;padding:9px 13px;margin:6px 30px 6px 0}.bub.me{background:var(--peach);margin:6px 0 6px 50px}.spin{width:46px;height:46px;margin:16px auto;border-radius:50%;border:5px solid var(--lav);border-top-color:var(--peach);animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}#trail{width:100%;height:100%;position:fixed;inset:0;pointer-events:none;z-index:9}
 </style></head><body><canvas id="trail"></canvas><main><h1>Calorrific</h1><p id="msg" class="soft" role="status"></p>
 <section id="login" hidden><div class="card">Track what you eat on campus.<p><button id="google">Sign in with Google</button></p></div></section>
 <section id="consent" hidden><div class="card"><p>Numbers are estimates, not medical advice. Meal photos are saved to your diary and sent to Google’s free AI service, which may use them to improve its products, so photograph only food. The app’s owner can access stored diaries and photos.</p><button id="agree">I’m 18 or older and I agree</button></div></section>
 <section id="home" hidden><button class="scan" id="scan">Scan food</button><center><button id="manual">Add by hand</button></center><div id="draft"></div><div id="today"></div></section>
 <section id="progress" hidden><div class="card"><b>Last 7 days, calories</b><div class="week" id="week"></div><div class="soft">Green is within 10% of target, lavender under, coral over.</div></div><div class="card"><div class="row"><button data-mo="-1">‹</button><b id="month" style="flex:1;text-align:center"></b><button data-mo="1">›</button></div><div class="cal" id="cal"></div><p class="soft">Tap a day to see its meals. Green is close to target, red is far off.</p></div><div class="card"><b>Daily targets</b><p><button id="goal">Help me set a goal</button></p><div id="targets"></div><button id="saveT">Save targets</button></div><button id="out">Sign out</button></section></main>
-<dialog id="ask"><b>Is this campus food?</b><p><button data-campus="1">Yes, from campus</button><button data-campus="0">No, outside or packaged</button><button data-close>Cancel</button></p></dialog>
-<dialog id="dayd"></dialog><dialog id="goald"></dialog><input id="photo" type="file" accept="image/*" hidden>
-<nav id="nav" hidden><button data-tab="home">Home</button><button data-tab="progress">Progress</button></nav><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script><script>const sb=supabase.createClient("https://pfmabpujbmhnwvtewqmj.supabase.co","sb_publishable_DykgU7XgGSvLalK0pSlUfA_U9X-N3nY");
+<dialog id="ask"><b>Is this campus food?</b><p><label class="soft"><input type="checkbox" id="gallery" style="width:auto"> Use a photo from my gallery</label><button data-campus="1">Yes, from campus</button><button data-campus="0">No, outside or packaged</button><button data-close>Cancel</button></p></dialog>
+<dialog id="dayd"></dialog><dialog id="goald"></dialog><dialog id="tour"><b>Put Calorrific on your home screen</b><p><b>Android (Chrome):</b> tap ⋮, then <b>Add to Home screen → Install</b>.</p><p><b>iPhone (Safari):</b> tap Share, then <b>Add to Home Screen</b>.</p><p class="soft">Android shortcut: after installing, press and hold the app icon, then drag “Snap a meal” onto your home screen.</p><button id="install" hidden>Install now</button><button data-close>Got it</button></dialog><input id="photo" type="file" accept="image/*" capture="environment" hidden>
+<nav id="nav" hidden><button data-tab="home">Home</button><button id="scan2">📷 Snap</button><button data-tab="progress">Progress</button></nav><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script><script>const sb=supabase.createClient("https://pfmabpujbmhnwvtewqmj.supabase.co","sb_publishable_DykgU7XgGSvLalK0pSlUfA_U9X-N3nY");
 const K=["kcal","protein","carbs","fat","fibre"],$=i=>document.getElementById(i);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";"),num=v=>Math.max(0,Math.round((+v||0)*10)/10);
 const day=d=>new Date(d).toDateString(),say=t=>$("msg").textContent=t||"";
@@ -40,24 +40,44 @@ function week(){
   const w=[...Array(7)].map((_,i)=>{const d=new Date(Date.now()-864e5*(6-i));return{d,v:total(meals.filter(m=>day(m.eaten_at)===day(d)).flatMap(m=>m.items)).kcal}}),top=Math.max(+T.kcal||1,...w.map(x=>x.v));
   $("week").innerHTML=w.map(x=>`<div>${Math.round(x.v)||""}<i style="height:${x.v/top*75}px;background:${tone(x.v/(T.kcal||1))}"></i>${x.d.toLocaleDateString("en-IN",{weekday:"narrow"})}</div>`).join("");
 }
+let Q,step,ans,run=0;
+const bubble=(t,me)=>{const d=document.createElement("div");d.className="bub"+(me?" me":"");d.textContent=t;$("chat").append(d);d.scrollIntoView({block:"nearest"});return d};
+const ask=async body=>{const {data,error}=await sb.functions.invoke("scan",{body:{coach:body}});if(error)throw error;return data};
 function openGoal(){
-  const a=P.answers||{};
-  const f=(id,l)=>`<label class="soft">${l}<input id="g_${id}" type="number" inputmode="decimal" value="${esc(a[id]??"")}"></label>`;
-  const s=(id,l,o)=>`<label class="soft">${l}<select id="g_${id}">${o.map(([v,t])=>`<option value="${v}" ${v==a[id]?"selected":""}>${t}</option>`).join("")}</select></label>`;
-  $("goald").innerHTML=`<b>Set your goal</b>${had?`<p class="soft">Your current goal: ${macros(T)}</p><label class="soft">What has changed? Why a new goal?<input id="g_why" placeholder="e.g. started the gym, old goal felt too hard"></label>`:""}${f("age","Age")}${s("sex","Sex (used by the formula)",[["m","Male"],["f","Female"]])}${f("height","Height (cm)")}${f("weight","Weight (kg)")}${s("act","A usual week",[[1.4,"Mostly sitting"],[1.6,"Exercise a few days"],[1.8,"Active most days"]])}${s("aim","Aim",[["keep","Maintain"],["lose","Lose fat gradually"],["gain","Build muscle"]])}<p class="soft">For pregnancy or conditions such as diabetes or kidney disease, ask a doctor or dietitian instead.</p><div id="gout"></div><button id="calc">Calculate</button><button data-close>Cancel</button>`;
-  $("goald").showModal();
+  run++;step=0;ans={};
+  Q=[...(had?[["why","What’s changed since your last goal?","any text",["My weight changed","Started working out","Old goal felt hard","New aim"]]]:[]),
+  ["aim","What would you like to work towards?","one of keep, lose, gain",[["Maintain","keep"],["Lose fat","lose"],["Build muscle","gain"]]],
+  ["age","How old are you?","age in years, number"],["sex","Which should the energy formula use?","one of m, f",[["Male","m"],["Female","f"]]],
+  ["height","How tall are you?","height in cm, number"],["weight","What do you weigh?","weight in kg, number"],
+  ["act","What does a usual week look like?","one of 1.4 (sitting), 1.6 (some exercise), 1.8 (active)",[["Mostly sitting",1.4],["Exercise a few days",1.6],["Active most days",1.8]]],
+  ["health","Any pregnancy, medical condition or difficult history with food I should know about?","none or description",[["None","none"],["Yes","yes, I have one"]]]];
+  $("goald").innerHTML=`<div class="row"><b style="flex:1">Goal coach</b><button data-close>Close</button></div><p class="soft">Your answers are sent to Google’s Gemini.${had?" Current goal: "+macros(T):""}</p><div id="chat"></div><div id="chips"></div><div class="row" id="typer"><input id="gin" placeholder="Or type your answer"><button id="gsend">Send</button></div><div id="gout"></div>`;
+  $("goald").showModal();next();
 }
-function calc(){
-  const a=Object.fromEntries(["age","sex","height","weight","act","aim"].map(k=>[k,$("g_"+k).value]));
-  const {age,height:ht,weight:w}=a;
-  if(!(age>=18&&age<=80&&ht>=120&&ht<=230&&w>=35&&w<=250)){$("gout").textContent="Check age (18 to 80), height and weight.";return}
-  const why=$("g_why")?.value.trim()||"";
-  if(had&&!why){$("gout").textContent="Tell me briefly why you’re changing it.";return}
-  const bmr=10*w+6.25*ht-5*age+(a.sex==="m"?5:-161),low=w/(ht/100)**2<18.5,aim=low&&a.aim==="lose"?"keep":a.aim;
-  const kcal=Math.round(Math.max(bmr,bmr*a.act+{keep:0,lose:-400,gain:300}[aim])/10)*10;
-  const protein=Math.round(w*{keep:1,lose:1.2,gain:1.6}[aim]),fat=Math.round(kcal*.25/9);
-  plan={answers:a,reason:why,targets:{kcal,protein,carbs:Math.round((kcal-protein*4-fat*9)/4),fat,fibre:Math.round(kcal*.015)}};
-  $("gout").innerHTML=`${low&&a.aim==="lose"?"<p><b>Your BMI is below 18.5, so this keeps you at maintenance. Please speak to a doctor before trying to lose weight.</b></p>":""}${had?`<p class="soft">Before: ${macros(T)}</p>`:""}<p><b>New: ${macros(plan.targets)}</b></p><p class="soft">Energy: Mifflin-St Jeor formula × activity. Protein: ICMR-NIN’s healthy-adult allowance is 0.83 g/kg; this uses ${{keep:1,lose:1.2,gain:1.6}[aim]} g/kg for your aim, a sports-nutrition judgement above that baseline. Fat: 25% of energy (ICMR-NIN limit 30%). Fibre: about 30 g per 2000 kcal. <a href="https://nin.res.in/dietaryguidelines/pdfjs/locale/DGI_2024.pdf" target="_blank" rel="noopener">Dietary Guidelines for Indians 2024</a></p><button id="apply">Use this goal</button>`;
+function next(){const [,q,,c]=Q[step];bubble(q);$("chips").innerHTML=(c||[]).map((x,i)=>`<button data-chip="${i}">${esc(Array.isArray(x)?x[0]:x)}</button>`).join("")}
+async function answer(label,known){
+  const [k,q,kind]=Q[step],me=run;bubble(label,true);$("chips").innerHTML="";$("typer").hidden=true;const w=bubble("…");
+  let r;try{r=await ask({q,kind,answer:label})}catch(e){r={value:parseFloat(label)||(k==="why"||k==="health"?label:null),reaction:"Got it."}}
+  if(me!==run)return;
+  const v=known??r.value;w.textContent=r.reaction||"Got it.";
+  if(r.stop||(k==="health"&&!/^(no|none)/i.test(label))||(k==="age"&&v<18)){bubble("I’d rather not set targets here. A doctor or dietitian can do this safely with you.");return}
+  const range={age:[18,80],height:[120,230],weight:[35,250]}[k];
+  const bad=v==null||(range&&!(v>=range[0]&&v<=range[1]))||(k==="aim"&&!["keep","lose","gain"].includes(v))||(k==="sex"&&!["m","f"].includes(v))||(k==="act"&&![1.4,1.6,1.8].includes(+v));
+  $("typer").hidden=false;
+  if(bad){bubble("I didn’t quite catch that. Could you try again?");return next()}
+  ans[k]=v;if(++step<Q.length)next();else finish(me);
+}
+async function finish(me){
+  $("typer").hidden=true;$("gout").innerHTML=`<div class="spin"></div><p class="soft" style="text-align:center">Initialising your plan…</p>`;
+  const w=+ans.weight,bmr=10*w+6.25*ans.height-5*ans.age+(ans.sex==="m"?5:-161),low=w/(ans.height/100)**2<18.5,aim=low&&ans.aim==="lose"?"keep":ans.aim;
+  const kcal=Math.round(Math.max(bmr,bmr*ans.act+{keep:0,lose:-400,gain:300}[aim])/10)*10,protein=Math.round(w*{keep:1,lose:1.2,gain:1.6}[aim]),fat=Math.round(kcal*.25/9);
+  plan={answers:ans,reason:ans.why||"",targets:{kcal,protein,carbs:Math.round((kcal-protein*4-fat*9)/4),fat,fibre:Math.round(kcal*.015)}};
+  const diff=kcal-bmr*ans.act,rate=Math.abs(diff*7/7700).toFixed(1);
+  const outlook=diff<-100?`Roughly ${rate} kg lost per week if followed consistently.`:diff>100?`Up to about ${rate} kg gained per week; it builds muscle only with regular strength training.`:"Weight should stay about steady.";
+  let why="";try{why=(await ask({plan:plan.targets,answers:ans})).reaction}catch(e){}
+  if(me!==run)return;
+  $("gout").innerHTML=`${low&&ans.aim==="lose"?"<p><b>Your BMI is under 18.5, so this is a maintenance plan. Please see a doctor before trying to lose weight.</b></p>":""}<div class="card"><b>Your plan</b><p>${macros(plan.targets)}</p><p>${esc(why)}</p><p><b>${outlook}</b></p><p class="soft">An estimate, not a promise. Formula: Mifflin-St Jeor × activity. Protein baseline and fat limit follow <a href="https://nin.res.in/dietaryguidelines/pdfjs/locale/DGI_2024.pdf" target="_blank" rel="noopener">ICMR-NIN 2024</a>; higher protein for fat loss or muscle is a sports-nutrition judgement.</p></div><button id="apply">Use this plan</button>`;
+  $("gout").scrollIntoView();
 }
 async function apply(){
   const prefs={...P,answers:plan.answers,history:[...(P.history||[]),{at:new Date().toISOString(),from:had?{...T}:null,to:plan.targets,reason:plan.reason}].slice(-20)};
@@ -126,8 +146,8 @@ document.onclick=async e=>{
   if("close" in d)b.closest("dialog").close();
   if(d.tab)show(d.tab);
   if(b.id==="google")sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname}});
-  if(b.id==="scan")$("ask").showModal();
-  if(d.campus){reset();campus=d.campus==="1";$("ask").close();$("photo").click()}
+  if(b.id==="scan2")show("home");if(b.id==="scan"||b.id==="scan2")$("ask").showModal();
+  if(d.campus){reset();campus=d.campus==="1";$("ask").close();$("gallery").checked?$("photo").removeAttribute("capture"):$("photo").setAttribute("capture","environment");$("photo").click()}
   if(b.id==="manual"){draft.push({...prep({name:"",grams:100,source:"by hand"}),edit:true});renderDraft()}
   if(d.edit){draft[d.edit].edit=!draft[d.edit].edit;renderDraft()}
   if(d.rm){draft.splice(d.rm,1);renderDraft()}
@@ -146,7 +166,7 @@ document.onclick=async e=>{
   if(d.mo){month.setMonth(month.getMonth()+ +d.mo);render()}
   if(d.day)openDay(d.day);
   if(d.medit){const m=meals.find(x=>x.id==d.medit);reset();editing=m.id;draft=m.items.map(prep);preview=urls[m.photo]||"";campus=!!m.outlet_id;outlet=m.outlet_id;if($("dayd").open)$("dayd").close();show("home");renderDraft();scrollTo(0,0)}
-  if(b.id==="goal")openGoal();if(b.id==="calc")calc();if(b.id==="apply")apply();
+  if(b.id==="goal")openGoal();if(d.chip){const x=Q[step][3][d.chip];Array.isArray(x)?answer(x[0],x[1]):answer(x)}if(b.id==="gsend"){const v=$("gin").value.trim();if(v){$("gin").value="";answer(v)}}if(b.id==="install"&&deferred){deferred.prompt();deferred=null}if(b.id==="apply")apply();
   if(d.del){if(!d.sure){d.sure=1;b.textContent="Tap to confirm";return}const m=meals.find(x=>x.id==d.del);const {error}=await sb.from("meals").delete().eq("id",d.del);if(error)return say("Could not delete.");if(m?.photo)sb.storage.from("meal-photos").remove([m.photo]);$("dayd").close();load()}
   if(b.id==="agree"){const {error}=await sb.from("profiles").upsert({id:uid,is_adult:true});if(error)return say("Could not save.");uid=null;start((await sb.auth.getSession()).data.session)}
   if(b.id==="saveT"){K.forEach(k=>T[k]=num($("t_"+k).value));const {error}=await sb.from("profiles").update({targets:T}).eq("id",uid);had=had||!error;say(error?"Targets not saved.":"Targets saved.");render()}
@@ -164,10 +184,12 @@ async function start(session){
   const {data:p,error}=await sb.from("profiles").select("is_adult,targets,preferences").maybeSingle();
   if(error){uid=null;return say("Could not load your profile. Reload to try again.")}
   if(!p?.is_adult)return show("consent");
-  T={...T,...p.targets};P=p.preferences||{};had=Object.keys(p.targets||{}).length>0;$("nav").hidden=false;show("home");
+  T={...T,...p.targets};P=p.preferences||{};had=Object.keys(p.targets||{}).length>0;$("nav").hidden=false;show("home");if(location.search.includes("action=snap")){$("tour").close();$("ask").showModal()}
   $("targets").innerHTML=K.map(k=>`<label class="soft">${k}<input type="number" id="t_${k}" value="${esc(T[k])}"></label>`).join("");
   outlets=(await sb.from("outlets").select("id,name").order("name")).data||[];load();
 }
+let deferred;addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e;$("install").hidden=false});
+if(!matchMedia("(display-mode: standalone)").matches&&!localStorage.getItem("tour")){$("tour").showModal();$("tour").onclose=()=>localStorage.setItem("tour","1")}
 sb.auth.onAuthStateChange((_,s)=>setTimeout(()=>start(s),0));
 const cv=$("trail"),cx=cv.getContext("2d");let pts=[],anim=0;const size=()=>{cv.width=innerWidth;cv.height=innerHeight};size();addEventListener("resize",size);
 function draw(){const now=Date.now();cx.clearRect(0,0,cv.width,cv.height);pts=pts.filter(p=>now-p.t<200);cx.lineCap="round";for(let i=1;i<pts.length;i++){const a=1-(now-pts[i].t)/200;cx.strokeStyle=`rgba(165,140,235,${a*.5})`;cx.lineWidth=9*a;cx.beginPath();cx.moveTo(pts[i-1].x,pts[i-1].y);cx.lineTo(pts[i].x,pts[i].y);cx.stroke()}anim=pts.length?requestAnimationFrame(draw):0}
