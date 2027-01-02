@@ -30,7 +30,7 @@ Deno.serve(async req=>{
     await db("scans",{method:"POST",body:JSON.stringify({user_id:id})});
     const menu=campus?await db("foods?outlet_id=not.is.null&select=id,name,aliases,outlet_id,kcal,protein,carbs,fat,fibre,outlets(name)&limit=600"):[];
     const prompt=`${text?`The food is "${String(text).slice(0,100)}". Return one item with a typical serving.`:"Identify each food in this photo. List every component separately and estimate grams from the size of the plate, bowl and spoon."} ${campus?"This is campus food; use the plate, packaging and dishes to judge which outlet it is from.":""} Menu (id:name): ${menu.map((m:any)=>`${m.id}:${[m.name,...m.aliases].join("/")}@${m.outlets?.name}`).join("; ")||"empty"}. User note: ${String(note??"").slice(0,200)}.
-Reply as JSON {"items":[{"name":string,"food_id":number|null,"grams":number,"barcode":string|null,"label_read":boolean,"kcal":number,"protein":number,"carbs":number,"fat":number,"fibre":number}]}. Nutrients are per 100 g. Set food_id only for a confident menu match. For packaged food, put brand and product in name, copy barcode digits only if readable, and if a nutrition label is readable copy its per-100 g values and set label_read true.`;
+Reply as JSON {"items":[{"name":string,"food_id":number|null,"grams":number,"barcode":string|null,"count":number|null,"label_read":boolean,"kcal":number,"protein":number,"carbs":number,"fat":number,"fibre":number}]}. count is the number of separate pieces visible (rotis, slices, idlis, eggs), else null; grams is the total for all of them. Nutrients are per 100 g. Set food_id only for a confident menu match. For packaged food, put brand and product in name, copy barcode digits only if readable, and if a nutrition label is readable copy its per-100 g values and set label_read true.`;
     const model=Deno.env.get("GEMINI_MODEL")??"gemini-3.5-flash-lite";
     const g=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":Deno.env.get("GEMINI_API_KEY")!},
       body:JSON.stringify({contents:[{parts:[{text:prompt},...(image?[{inline_data:{mime_type:"image/jpeg",data:image}}]:[])]}],generationConfig:{responseMimeType:"application/json"}})});
@@ -47,7 +47,7 @@ Reply as JSON {"items":[{"name":string,"food_id":number|null,"grams":number,"bar
         if(n?.["energy-kcal_100g"]!=null&&n.proteins_100g!=null){per={kcal:n["energy-kcal_100g"],protein:n.proteins_100g,carbs:n.carbohydrates_100g,fat:n.fat_100g,fibre:n.fiber_100g};source="openfoodfacts";}
       }
       const grams=Math.max(0,+it.grams||0);
-      items.push({name,grams,source,food_id:m?.id??null,outlet_id:m?.outlet_id??null,...Object.fromEntries(N.map(k=>[k,Math.round((+per[k]||0)*grams/10)/10]))});
+      items.push({name,grams,source,count:+it.count||null,food_id:m?.id??null,outlet_id:m?.outlet_id??null,...Object.fromEntries(N.map(k=>[k,Math.round((+per[k]||0)*grams/10)/10]))});
     }
     return out({items});
   }catch(e){console.error(e);return out({error:"Something went wrong."},500);}
