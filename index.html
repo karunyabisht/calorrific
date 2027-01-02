@@ -29,9 +29,22 @@ let T={kcal:2000,protein:100,carbs:250,fat:65,fibre:30},meals=[],draft=[],outlet
 const total=l=>K.reduce((o,k)=>(o[k]=num(l.reduce((s,i)=>s+(+i[k]||0),0)),o),{});
 const macros=t=>`${Math.round(t.kcal)} kcal · P ${t.protein} · C ${t.carbs} · F ${t.fat} · Fibre ${t.fibre}`;
 const show=id=>["login","consent","home","progress"].forEach(s=>$(s).hidden=s!==id);
-const units=it=>({grams:1,...it.units,katori:150,cup:200,glass:250,plate:300});
+const units=it=>it.units;
 const setG=(it,g)=>{it.grams=num(g);K.forEach(k=>it[k]=num(it.per[k]*it.grams/100))};
-const prep=i=>({unit:"grams",...i,units:i.units||{},per:Object.fromEntries(K.map(k=>[k,i.grams?(+i[k]||0)*100/i.grams:0]))});
+const RULES=[[/\b(roti|chapati|phulka)/i,{piece:40}],[/paratha|parantha/i,{piece:80}],[/\bnaan|kulcha|bhatura/i,{piece:85}],[/\bpuri\b|poori/i,{piece:25}],[/bread|toast/i,{slice:30}],[/idli|vada|momo/i,{piece:40}],[/dosa|samosa|cutlet|kebab/i,{piece:75}],[/rice|biryani|pulao|poha|upma|noodle|pasta|maggi|khichdi/i,{plate:300,cup:180}],[/\bdal\b|daal|sambar|rasam|curry|rajma|chole|chana|kadhi|sabzi|sabji|paneer|soya|curd|raita|soup|kheer/i,{cup:200,katori:150}],[/\btea\b|chai|coffee/i,{cup:150,glass:250}],[/milk|lassi|juice|shake|chaas|smoothie|soda|\bcola|\bwater\b|drink/i,{glass:250,cup:200}],[/egg|omelet|banana|apple|orange|biscuit|cookie|ladoo|jamun|sandwich|burger|roll/i,{piece:0}]];
+function unitsFor(i){
+  if(i.units?.grams)return{units:i.units,unit:i.unit||"grams"};
+  const rule=RULES.find(r=>r[0].test(i.name)),own=Object.entries(i.units||{})[0];
+  const u=rule?{...rule[1]}:own?{[own[0]]:own[1]}:{serving:i.grams||100},k=Object.keys(u)[0];
+  if(rule&&(k==="piece"||k==="slice"))u[k]=i.count>0&&i.grams?Math.round(i.grams/i.count):u[k]||i.grams||50;
+  return{units:{...u,grams:1},unit:k};
+}
+function swap(it,next){
+  const q=it.unit!=="grams"&&it.units[it.unit]?it.grams/it.units[it.unit]:null,old=it.unit;
+  Object.assign(it,next,{edit:false});
+  setG(it,q&&it.units[old]?q*it.units[old]:it.units[it.unit]);
+}
+const prep=i=>({...i,...unitsFor(i),per:Object.fromEntries(K.map(k=>[k,i.grams?(+i[k]||0)*100/i.grams:0]))});
 const mealHtml=(m,del)=>`<div class="card">${urls[m.photo]?`<img class="shot" src="${esc(urls[m.photo])}" alt="Meal photo">`:""}<b>${esc(m.items.map(i=>i.name).join(", "))}</b><div class="soft">${new Date(m.eaten_at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})} · ${macros(total(m.items))}</div>${del?`<button data-medit="${m.id}">Edit</button><button data-del="${m.id}">Delete</button>`:""}</div>`;
 let P={},had=false,plan,editing=null;
 const tone=(r,more)=>r>1.1&&!more?"#ee9a86":r>=.9?"#8fc49a":"#b6a6ea";
@@ -108,7 +121,7 @@ function renderDraft(){
   $("draft").innerHTML=!draft.length&&!preview?"":(preview?`<img class="shot" src="${preview}" alt="Your meal">`:"")+
   (campus&&outlets.length?`<label class="soft">Outlet${outlet?"":" (please confirm)"}<select id="outlet"><option value="">Not sure</option>${outlets.map(o=>`<option value="${o.id}" ${o.id===outlet?"selected":""}>${esc(o.name)}</option>`).join("")}</select></label>`:"")+
   draft.map((it,n)=>`<div class="card"><div class="row"><b style="flex:1">${esc(it.name||"New item")}</b><button data-edit="${n}">Edit</button><button data-rm="${n}" aria-label="Remove">×</button></div>
-  <div class="row"><input type="number" inputmode="decimal" step="any" data-qty="${n}" value="${num(it.grams/units(it)[it.unit])}" aria-label="Amount"><select data-unit="${n}" aria-label="Unit">${Object.entries(units(it)).map(([u,g])=>`<option value="${esc(u)}" ${u===it.unit?"selected":""}>${esc(u)}${u==="grams"?"":` (${g} g)`}</option>`).join("")}</select></div>
+  <div class="row"><button data-step="${n}" data-by="-1" aria-label="Less">−</button><input type="number" inputmode="decimal" step="any" data-qty="${n}" value="${num(it.grams/units(it)[it.unit])}" aria-label="Amount"><button data-step="${n}" data-by="1" aria-label="More">+</button><select data-unit="${n}" aria-label="Unit">${Object.entries(units(it)).map(([u,g])=>`<option value="${esc(u)}" ${u===it.unit?"selected":""}>${esc(u)}${u==="grams"?"":` (${g} g)`}</option>`).join("")}</select></div>
   <div class="soft">${macros(it)} · ${it.source==="indb"?"INDB, unchecked":esc(it.source)}</div>
   ${it.edit?`<input data-find="${n}" placeholder="Type a food, e.g. soya"><div id="res${n}"></div>`:""}</div>`).join("")+`<p><button id="save">${editing?"Save changes":"Add as meal"}</button><button id="drop">Discard</button></p>`;
 }
@@ -127,7 +140,7 @@ document.oninput=e=>{
 document.onchange=async e=>{
   const t=e.target,d=t.dataset;
   if(d.qty){const it=draft[d.qty];setG(it,num(t.value)*units(it)[it.unit]);setTimeout(renderDraft,150)}
-  if(d.unit){const it=draft[d.unit];it.unit=t.value;setG(it,t.value==="grams"?it.grams:units(it)[t.value]);renderDraft()}
+  if(d.unit){const it=draft[d.unit],q=it.unit==="grams"?1:it.grams/it.units[it.unit];it.unit=t.value;setG(it,t.value==="grams"?it.grams:q*it.units[t.value]);renderDraft()}
   if(t.id==="outlet")outlet=+t.value||null;
   if(t.id==="photo"){
     const f=t.files[0];t.value="";if(!f)return;say("Checking your food…");
@@ -151,8 +164,9 @@ document.onclick=async e=>{
   if(b.id==="manual"){draft.push({...prep({name:"",grams:100,source:"by hand"}),edit:true});renderDraft()}
   if(d.edit){draft[d.edit].edit=!draft[d.edit].edit;renderDraft()}
   if(d.rm){draft.splice(d.rm,1);renderDraft()}
-  if(d.pick){const f=found[d.pick],it=draft[d.n],g=it.grams||100;Object.assign(it,{name:f.name,source:f.source,units:f.units,unit:"grams",edit:false,per:Object.fromEntries(K.map(k=>[k,+f[k]||0]))});setG(it,g);renderDraft()}
-  if(d.ai){b.disabled=true;b.textContent="Estimating…";try{const [r]=await scanFn({text:d.ai,campus});const it=draft[d.n],g=it.grams||r.grams;Object.assign(it,prep(r),{edit:false});setG(it,g);renderDraft()}catch(x){say(x.message)}}
+  if(d.pick){const x=found[d.pick];swap(draft[d.n],{name:x.name,source:x.source,per:Object.fromEntries(K.map(k=>[k,+x[k]||0])),...unitsFor({name:x.name,units:x.units})});renderDraft()}
+  if(d.ai){b.disabled=true;b.textContent="Estimating…";try{const [r]=await scanFn({text:d.ai,campus});swap(draft[d.n],prep(r));renderDraft()}catch(x){say(x.message)}}
+  if(d.step){const it=draft[d.step],s=it.unit==="grams"?10:it.unit==="piece"||it.unit==="slice"?1:.5,q=it.grams/it.units[it.unit];setG(it,Math.max(s,q+s*d.by)*it.units[it.unit]);renderDraft()}
   if(b.id==="drop")reset();
   if(b.id==="save"){
     if(!draft.length||draft.some(i=>!i.name))return say("Name every item first (tap Edit).");
